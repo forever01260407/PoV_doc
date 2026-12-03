@@ -5,7 +5,7 @@ namespace PaperTrail.Data;
 
 public static class DemoSeed
 {
-    // Fake accounts only. A local, ignored handoff file lets the owner retrieve the generated password.
+    // Demonstration defaults: employee number is the password; no mandatory password change.
     public static async Task Initialize(TrackingDb db, string contentRoot, bool demo, string? credentialsDirectory=null)
     {
         await db.Database.EnsureCreatedAsync();
@@ -17,18 +17,34 @@ public static class DemoSeed
             new Unit { UnitCode="HEAD", Name="處長室", Room="506" }
         };
         db.Units.AddRange(units);
-        var password = "Pov!" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8));
-        var hash = BCrypt.Net.BCrypt.HashPassword(password, 12);
         var people = new[] { ("000","管理員","ADM",Roles.Admin), ("101","A","RCV",Roles.Reception),
             ("201","B","SEC1",Roles.Staff), ("202","C","SEC1",Roles.Staff), ("301","D（課長）","DIV",Roles.Staff),
             ("401","E","SEC2",Roles.Staff), ("402","F","SEC2",Roles.Staff), ("601","G（主任）","DIR",Roles.Staff),
             ("701","H（處長）","HEAD",Roles.Staff) };
         foreach (var (emp, name, unit, role) in people)
-            db.Users.Add(new AppUser { EmpNo=emp, Name=name, UnitCode=unit, Role=role, PasswordHash=hash });
+            db.Users.Add(new AppUser { EmpNo=emp, Name=name, UnitCode=unit, Role=role, PasswordHash=BCrypt.Net.BCrypt.HashPassword(emp,12), MustChangePassword=false });
         await db.SaveChangesAsync();
         var folder = credentialsDirectory ?? Path.Combine(contentRoot, "App_Data");
+        await WriteCredentials(db,folder);
+    }
+
+    public static async Task ResetPasswords(TrackingDb db, string folder)
+    {
+        foreach(var user in await db.Users.ToListAsync()) {
+            user.PasswordHash=BCrypt.Net.BCrypt.HashPassword(user.EmpNo,12);
+            user.MustChangePassword=false;
+            user.FailedCount=0; user.LockedUntil=null;
+            user.SecurityStamp=Guid.NewGuid().ToString("N");
+        }
+        await db.SaveChangesAsync();
+        await WriteCredentials(db,folder);
+    }
+
+    private static async Task WriteCredentials(TrackingDb db, string folder)
+    {
         Directory.CreateDirectory(folder);
+        var accounts=await db.Users.OrderBy(u=>u.EmpNo).Select(u=>u.EmpNo).ToListAsync();
         await File.WriteAllTextAsync(Path.Combine(folder, "demo-login.txt"),
-            $"僅供假資料展示，請勿放入正式環境或提交到 Git。\n測試帳號：000, 101, 201, 202, 301, 401, 402, 601, 701\n首次登入密碼：{password}\n每個帳號首次登入均須修改密碼。\n");
+            "展示帳號的預設密碼與帳號相同，不需要更改密碼。\n" + string.Join("\n", accounts.Select(emp=>$"帳號：{emp}　密碼：{emp}")) + "\n");
     }
 }

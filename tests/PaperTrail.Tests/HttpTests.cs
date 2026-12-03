@@ -14,7 +14,7 @@ namespace PaperTrail.Tests;
 
 public class HttpTests
 {
-    [Fact] public async Task RealForms_LoginForcePassword_HandoffAndPermissions()
+    [Fact] public async Task RealForms_DirectLogin_HandoffAndPermissions()
     {
         using var factory=new TestFactory();
         using var a=factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect=false });
@@ -23,7 +23,7 @@ public class HttpTests
         using (var scope=factory.Services.CreateScope()) TestPeople.Seed(scope.ServiceProvider.GetRequiredService<TrackingDb>());
         var anonymous=await a.GetAsync("/"); Assert.Equal(HttpStatusCode.Redirect,anonymous.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,(await a.PostAsync("/Account/Login",Form(new(){["EmpNo"]="101",["Password"]=TestPeople.Password}))).StatusCode);
-        await LoginAndChange(a,"101"); await LoginAndChange(b,"201"); await LoginAndChange(c,"202");
+        await Login(a,"101"); await Login(b,"201"); await Login(c,"202");
         await AssertForbidden(b,"/Documents/Create");
         await AssertForbidden(a,"/Admin");
         var createHtml=await a.GetStringAsync("/Documents/Create");
@@ -71,20 +71,50 @@ public class HttpTests
     {
         using var factory=new TestFactory(); using var client=factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect=false });
         using(var scope=factory.Services.CreateScope()) TestPeople.Seed(scope.ServiceProvider.GetRequiredService<TrackingDb>());
-        await LoginAndChange(client,"201");
+        await Login(client,"201");
         using(var scope=factory.Services.CreateScope()) { var db=scope.ServiceProvider.GetRequiredService<TrackingDb>(); (await db.Users.FindAsync("201"))!.IsActive=false; await db.SaveChangesAsync(); }
         Assert.Equal(HttpStatusCode.Redirect,(await client.GetAsync("/")).StatusCode);
     }
 
-    private static async Task LoginAndChange(HttpClient client,string emp)
+    [Fact] public async Task OptionalPasswordChangeAcceptsThreeCharacters()
+    {
+        using var factory=new TestFactory(); using var client=factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect=false });
+        using(var scope=factory.Services.CreateScope()) {
+            var db=scope.ServiceProvider.GetRequiredService<TrackingDb>(); TestPeople.Seed(db);
+            (await db.Users.FindAsync("101"))!.MustChangePassword=true; await db.SaveChangesAsync();
+        }
+        await Login(client,"101");
+        var change=await client.GetStringAsync("/Account/ChangePassword");
+        var result=await client.PostAsync("/Account/ChangePassword",Form(new(){["__RequestVerificationToken"]=Token(change),["CurrentPassword"]=TestPeople.Password,["NewPassword"]="101",["ConfirmPassword"]="101"}));
+        Assert.Equal(HttpStatusCode.Redirect,result.StatusCode);
+        var home=await client.GetStringAsync("/");
+        await client.PostAsync("/Account/Logout",Form(new(){["__RequestVerificationToken"]=Token(home)}));
+        await Login(client,"101","101");
+    }
+
+    [Fact] public async Task AdminCreatesAndResetsAccountWithEmployeeNumberPassword()
+    {
+        using var factory=new TestFactory(); using var admin=factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect=false });
+        using var employee=factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect=false });
+        using(var scope=factory.Services.CreateScope()) TestPeople.Seed(scope.ServiceProvider.GetRequiredService<TrackingDb>());
+        await Login(admin,"000");
+        var form=await admin.GetStringAsync("/Admin/UserEdit");
+        var created=await admin.PostAsync("/Admin/UserEdit",Form(new(){["__RequestVerificationToken"]=Token(form),["isNew"]="true",["EmpNo"]="901",["Name"]="測試同仁",["UnitCode"]="SEC1",["Role"]="Staff",["IsActive"]="true"}));
+        Assert.Equal(HttpStatusCode.Redirect,created.StatusCode);
+        await Login(employee,"901","901");
+        var list=await admin.GetStringAsync("/Admin");
+        await admin.PostAsync("/Admin/ResetPassword",Form(new(){["__RequestVerificationToken"]=Token(list),["empNo"]="901"}));
+        Assert.Equal(HttpStatusCode.Redirect,(await employee.GetAsync("/")).StatusCode);
+        await Login(employee,"901","901");
+    }
+
+    private static async Task Login(HttpClient client,string emp,string? password=null)
     {
         var html=await client.GetStringAsync("/Account/Login");
-        var login=await client.PostAsync("/Account/Login",Form(new(){["__RequestVerificationToken"]=Token(html),["EmpNo"]=emp,["Password"]=TestPeople.Password}));
-        Assert.Equal("/Account/ChangePassword",login.Headers.Location!.ToString());
-        Assert.Equal("/Account/ChangePassword",(await client.GetAsync("/")).Headers.Location!.ToString());
-        var change=await client.GetStringAsync("/Account/ChangePassword");
-        var result=await client.PostAsync("/Account/ChangePassword",Form(new(){["__RequestVerificationToken"]=Token(change),["CurrentPassword"]=TestPeople.Password,["NewPassword"]="NewTestPassword!123",["ConfirmPassword"]="NewTestPassword!123"}));
-        Assert.Equal(HttpStatusCode.Redirect,result.StatusCode); Assert.Equal(HttpStatusCode.OK,(await client.GetAsync("/")).StatusCode);
+        var login=await client.PostAsync("/Account/Login",Form(new(){["__RequestVerificationToken"]=Token(html),["EmpNo"]=emp,["Password"]=password??TestPeople.Password}));
+        Assert.Equal(HttpStatusCode.Redirect,login.StatusCode);
+        Assert.DoesNotContain("ChangePassword",login.Headers.Location!.ToString());
+        Assert.Equal(HttpStatusCode.OK,(await client.GetAsync("/")).StatusCode);
     }
     private static FormUrlEncodedContent Form(Dictionary<string,string> values)=>new(values);
     private static async Task AssertForbidden(HttpClient client,string url) {

@@ -39,7 +39,15 @@ builder.Services.Configure<ForwardedHeadersOptions>(o => {
 
 var app = builder.Build();
 using (var scope=app.Services.CreateScope())
-    await DemoSeed.Initialize(scope.ServiceProvider.GetRequiredService<TrackingDb>(), app.Environment.ContentRootPath, app.Configuration.GetValue<bool>("Demo:Enabled"), app.Configuration["Demo:CredentialsDirectory"]);
+{
+    var db=scope.ServiceProvider.GetRequiredService<TrackingDb>();
+    await DemoSeed.Initialize(db, app.Environment.ContentRootPath, app.Configuration.GetValue<bool>("Demo:Enabled"), app.Configuration["Demo:CredentialsDirectory"]);
+    if(app.Configuration.GetValue<bool>("Demo:ResetPasswords")) {
+        if(!app.Configuration.GetValue<bool>("Demo:Enabled")) throw new InvalidOperationException("密碼重設指令僅適用於展示模式。");
+        await DemoSeed.ResetPasswords(db, app.Configuration["Demo:CredentialsDirectory"] ?? Path.Combine(app.Environment.ContentRootPath,"App_Data"));
+        return;
+    }
+}
 app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment()) { app.UseExceptionHandler("/Home/Error"); app.UseHsts(); }
 app.Use(async (context, next) => {
@@ -54,13 +62,6 @@ app.Use(async (context, next) => {
 app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
-app.Use(async (context, next) => {
-    if (context.Items["Actor"] is AppUser u && u.MustChangePassword &&
-        !context.Request.Path.StartsWithSegments("/Account/ChangePassword") && !context.Request.Path.StartsWithSegments("/Account/Logout")) {
-        context.Response.Redirect("/Account/ChangePassword"); return;
-    }
-    await next();
-});
 app.UseAuthorization();
 app.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");
 app.Run();

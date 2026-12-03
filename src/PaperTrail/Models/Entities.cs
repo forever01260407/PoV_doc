@@ -33,7 +33,7 @@ public class AppUser
     public Unit Unit { get; set; } = null!;
     public string Role { get; set; } = Roles.Staff;
     public string PasswordHash { get; set; } = "";
-    public bool MustChangePassword { get; set; } = true;
+    public bool MustChangePassword { get; set; }
     public bool IsActive { get; set; } = true;
     public int FailedCount { get; set; }
     public DateTime? LockedUntil { get; set; }

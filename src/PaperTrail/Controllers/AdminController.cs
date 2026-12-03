@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -36,9 +35,9 @@ public class AdminController(TrackingDb db) : Controller
             ModelState.AddModelError("","此帳號仍有待簽收公文，請先處理後再改為管理員。"); return View(input);
         }
         if (user==null) {
-            var password=GeneratePassword();
+            var password=input.EmpNo;
             user=new AppUser { EmpNo=input.EmpNo, PasswordHash=BCrypt.Net.BCrypt.HashPassword(password,12) };
-            db.Users.Add(user); TempData["GeneratedPassword"]=$"{input.EmpNo} 的首次登入密碼：{password}（此頁只顯示一次，請交給本人）";
+            db.Users.Add(user); TempData["GeneratedPassword"]=$"{input.EmpNo} 的預設密碼為 {password}，可直接登入，不必更改密碼。";
         }
         user.Name=input.Name.Trim(); user.UnitCode=input.UnitCode; user.Role=input.Role; user.IsActive=input.IsActive;
         await db.SaveChangesAsync(); TempData["Success"]="帳號已儲存。歷史交接單位保持原紀錄。";
@@ -46,10 +45,10 @@ public class AdminController(TrackingDb db) : Controller
     }
     [HttpPost] public async Task<IActionResult> ResetPassword(string empNo) {
         var user=await db.Users.FindAsync(empNo); if(user==null) return NotFound();
-        var password=GeneratePassword();
-        user.PasswordHash=BCrypt.Net.BCrypt.HashPassword(password,12); user.MustChangePassword=true;
+        var password=empNo;
+        user.PasswordHash=BCrypt.Net.BCrypt.HashPassword(password,12); user.MustChangePassword=false;
         user.SecurityStamp=Guid.NewGuid().ToString("N"); user.FailedCount=0; user.LockedUntil=null;
-        await db.SaveChangesAsync(); TempData["GeneratedPassword"]=$"{empNo} 的重設密碼：{password}（下次登入強制修改）";
+        await db.SaveChangesAsync(); TempData["GeneratedPassword"]=$"{empNo} 的密碼已重設為 {password}，可直接登入。";
         return RedirectToAction(nameof(Index));
     }
     [HttpPost] public async Task<IActionResult> SaveUnit(UnitInput input) {
@@ -59,5 +58,4 @@ public class AdminController(TrackingDb db) : Controller
         unit.Name=input.Name.Trim(); unit.Room=input.Room.Trim(); await db.SaveChangesAsync();
         TempData["Success"]="單位已儲存。"; return RedirectToAction(nameof(Index));
     }
-    private static string GeneratePassword() => "Temp!"+Convert.ToHexString(RandomNumberGenerator.GetBytes(8));
 }

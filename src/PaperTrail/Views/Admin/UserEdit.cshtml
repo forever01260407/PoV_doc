@@ -1,6 +1,6 @@
 @model UserInput
 @{ var isNew=(bool)ViewBag.IsNew; ViewData["Title"]=isNew ? "建立帳號" : "編輯帳號"; var units=(List<Unit>)ViewBag.Units; }
-<div class="page-heading"><div><span class="eyebrow">系統管理 / 員工帳號</span><h1>@ViewData["Title"]</h1><p>新帳號的密碼由系統產生，儲存後僅顯示一次。</p></div></div>
+<div class="page-heading"><div><span class="eyebrow">系統管理 / 員工帳號</span><h1>@ViewData["Title"]</h1><p>新帳號的預設密碼與員工編號相同，不需強制改密碼。</p></div></div>
 <section class="panel narrow"><form asp-action="UserEdit" method="post" class="form-stack"><div asp-validation-summary="All" class="validation" role="alert"></div><input type="hidden" name="isNew" value="@isNew.ToString().ToLowerInvariant()" />
 <label for="EmpNo">員工編號</label>@if(isNew) { <input asp-for="EmpNo" maxlength="3" pattern="[0-9]{3}" inputmode="numeric" required /> } else { <input asp-for="EmpNo" readonly /> }
 <label for="Name">姓名</label><input asp-for="Name" maxlength="60" required />

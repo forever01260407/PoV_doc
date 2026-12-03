@@ -147,6 +147,30 @@ public class WorkflowTests : IDisposable
         await using var command=connection.CreateCommand(); command.CommandText="select sqlite_version()";
         Assert.True(Version.Parse((string)(await command.ExecuteScalarAsync())!)>=new Version(3,50,2));
     }
+    [Fact] public async Task ResetDemoPasswordsPreservesDocumentsAndHistory()
+    {
+        var d=await Create(); await Act(d,"101","SEND","201");
+        var stamp=User("201").SecurityStamp;
+        User("201").MustChangePassword=true; User("201").LockedUntil=DateTime.UtcNow.AddHours(1); User("202").IsActive=false;
+        await db.SaveChangesAsync();
+        var folder=path+"-credentials";
+        try {
+            await DemoSeed.ResetPasswords(db,folder);
+            Assert.Equal(1,await db.Documents.CountAsync()); Assert.Equal(1,await db.Handoffs.CountAsync()); Assert.Equal(2,await db.DocumentEvents.CountAsync());
+            foreach(var user in await db.Users.ToListAsync()) { Assert.True(BCrypt.Net.BCrypt.Verify(user.EmpNo,user.PasswordHash)); Assert.False(user.MustChangePassword); Assert.Null(user.LockedUntil); }
+            Assert.NotEqual(stamp,User("201").SecurityStamp); Assert.False(User("202").IsActive);
+        } finally { if(File.Exists(Path.Combine(folder,"demo-login.txt"))) File.Delete(Path.Combine(folder,"demo-login.txt")); if(Directory.Exists(folder)) Directory.Delete(folder); }
+    }
+    [Fact] public async Task NewDemoDatabaseHasNineDirectLoginAccounts()
+    {
+        var freshPath=path+"-fresh"; var folder=path+"-new-credentials";
+        try {
+            await using var fresh=new TrackingDb(new DbContextOptionsBuilder<TrackingDb>().UseSqlite($"Data Source={freshPath};Pooling=False").Options);
+            await DemoSeed.Initialize(fresh,folder,true,folder);
+            var users=await fresh.Users.ToListAsync(); Assert.Equal(9,users.Count);
+            foreach(var user in users) { Assert.True(BCrypt.Net.BCrypt.Verify(user.EmpNo,user.PasswordHash)); Assert.False(user.MustChangePassword); }
+        } finally { if(File.Exists(freshPath)) File.Delete(freshPath); if(File.Exists(Path.Combine(folder,"demo-login.txt"))) File.Delete(Path.Combine(folder,"demo-login.txt")); if(Directory.Exists(folder)) Directory.Delete(folder); }
+    }
     public void Dispose() { db.Dispose(); if(File.Exists(path)) File.Delete(path); }
 }
 

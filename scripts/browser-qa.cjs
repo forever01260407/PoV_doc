@@ -10,8 +10,6 @@ const assert = require('node:assert/strict');
     const qaDir = process.env.PAPERTRAIL_QA_DIR || path.join(root, 'tmp');
     const output = path.join(qaDir, 'browser-qa');
     await fs.mkdir(output, { recursive: true });
-    const credentials = await fs.readFile(path.join(qaDir, 'ui-credentials/demo-login.txt'), 'utf8');
-    const initialPassword = credentials.match(/首次登入密碼：(.*)/)[1].trim();
     const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
     const errors = [];
     try {
@@ -25,13 +23,8 @@ const assert = require('node:assert/strict');
         async function login(page, employee) {
             await page.goto(baseURL + '/Account/Login');
             await page.getByLabel('員工編號', { exact: true }).fill(employee);
-            await page.getByLabel('密碼', { exact: true }).fill(initialPassword);
+            await page.getByLabel('密碼', { exact: true }).fill(employee);
             await page.getByRole('button', { name:'登入', exact: true }).click();
-            await page.waitForURL('**/Account/ChangePassword');
-            await page.getByLabel('目前密碼', { exact: true }).fill(initialPassword);
-            await page.getByLabel('新密碼', { exact: true }).fill('BrowserQa!123456789');
-            await page.getByLabel('再次輸入新密碼', { exact: true }).fill('BrowserQa!123456789');
-            await page.getByRole('button', { name:'儲存新密碼', exact: true }).click();
             await page.waitForURL(url => url.pathname === '/' || url.pathname === '/Home/Index');
         }
         await login(pageA, '101');
@@ -98,6 +91,6 @@ const assert = require('node:assert/strict');
         assert.equal(await pageAdmin.locator('tbody tr').count(),9);
         await pageAdmin.screenshot({path:path.join(output,'admin-desktop.png'),fullPage:true});
         assert.deepEqual(errors,[]);
-        console.log(JSON.stringify({result:'passed',document:docNo,checks:['login','first-password-change','create','label-90x50mm','decoded-qr-contains-id-only','desktop-dashboard','mobile-no-overflow','send-holder-unchanged','mobile-accept','close','simulated-camera-start-stop','9-accounts','no-browser-errors'],screenshots:output}));
+        console.log(JSON.stringify({result:'passed',document:docNo,checks:['employee-number-password','direct-login-no-password-change','create','label-90x50mm','decoded-qr-contains-id-only','desktop-dashboard','mobile-no-overflow','send-holder-unchanged','mobile-accept','close','simulated-camera-start-stop','9-accounts','no-browser-errors'],screenshots:output}));
     } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

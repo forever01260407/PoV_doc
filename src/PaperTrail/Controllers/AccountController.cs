@@ -35,7 +35,6 @@ public class AccountController(TrackingDb db, TimeProvider clock) : Controller
         user!.FailedCount=0; user.LockedUntil=null;
         await db.SaveChangesAsync(); await tx.CommitAsync();
         await SignIn(user);
-        if (user.MustChangePassword) return RedirectToAction(nameof(ChangePassword));
         return Url.IsLocalUrl(input.ReturnUrl) ? LocalRedirect(input.ReturnUrl!) : RedirectToAction("Index", "Home");
     }
     [HttpGet, Authorize] public IActionResult ChangePassword() => View(new PasswordInput());
@@ -46,7 +45,6 @@ public class AccountController(TrackingDb db, TimeProvider clock) : Controller
         if (!ModelState.IsValid) return View(input);
         if (Encoding.UTF8.GetByteCount(input.NewPassword) > 72) ModelState.AddModelError("", "新密碼以 UTF-8 計算不得超過 72 bytes，請縮短中文字數。");
         if (Encoding.UTF8.GetByteCount(input.CurrentPassword) > 72 || !BCrypt.Net.BCrypt.Verify(input.CurrentPassword,u.PasswordHash)) ModelState.AddModelError("", "目前密碼不正確。");
-        if (input.NewPassword == input.CurrentPassword) ModelState.AddModelError("", "新密碼不可與原密碼相同。");
         if (!ModelState.IsValid) return View(input);
         u.PasswordHash=BCrypt.Net.BCrypt.HashPassword(input.NewPassword,12);
         u.MustChangePassword=false; u.SecurityStamp=Guid.NewGuid().ToString("N");

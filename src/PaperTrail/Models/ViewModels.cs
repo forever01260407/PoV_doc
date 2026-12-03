@@ -12,7 +12,7 @@ public class LoginInput
 public class PasswordInput
 {
     [Required(ErrorMessage="請輸入目前密碼"), DataType(DataType.Password)] public string CurrentPassword { get; set; } = "";
-    [Required, StringLength(64, MinimumLength=12, ErrorMessage="新密碼請使用 12–64 個字元"), DataType(DataType.Password)]
+    [Required(ErrorMessage="請輸入新密碼"), StringLength(64, ErrorMessage="密碼上限 64 個字元"), DataType(DataType.Password)]
     public string NewPassword { get; set; } = "";
     [Compare(nameof(NewPassword), ErrorMessage="兩次新密碼不相同"), DataType(DataType.Password)] public string ConfirmPassword { get; set; } = "";
 }
