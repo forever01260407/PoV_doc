@@ -1,0 +1,9 @@
+@model UserInput
+@{ var isNew=(bool)ViewBag.IsNew; ViewData["Title"]=isNew ? "建立帳號" : "編輯帳號"; var units=(List<Unit>)ViewBag.Units; }
+<div class="page-heading"><div><span class="eyebrow">系統管理 / 員工帳號</span><h1>@ViewData["Title"]</h1><p>新帳號的密碼由系統產生，儲存後僅顯示一次。</p></div></div>
+<section class="panel narrow"><form asp-action="UserEdit" method="post" class="form-stack"><div asp-validation-summary="All" class="validation" role="alert"></div><input type="hidden" name="isNew" value="@isNew.ToString().ToLowerInvariant()" />
+<label for="EmpNo">員工編號</label>@if(isNew) { <input asp-for="EmpNo" maxlength="3" pattern="[0-9]{3}" inputmode="numeric" required /> } else { <input asp-for="EmpNo" readonly /> }
+<label for="Name">姓名</label><input asp-for="Name" maxlength="60" required />
+<label for="UnitCode">單位</label><select asp-for="UnitCode" required><option value="">請選擇單位</option>@foreach(var u in units) { <option value="@u.UnitCode">@u.UnitCode @u.Name</option> }</select>
+<label for="Role">角色</label><select asp-for="Role"><option value="Staff">一般同仁</option><option value="Reception">收發人員</option><option value="Admin">管理員</option></select>
+<label class="checkbox-label"><input asp-for="IsActive" /> 啟用此帳號</label><div class="button-row"><button class="button primary" type="submit">儲存帳號</button><a class="button" asp-action="Index">取消</a></div></form></section>

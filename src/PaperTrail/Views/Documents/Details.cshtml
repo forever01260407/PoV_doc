@@ -1,0 +1,40 @@
+@model DetailModel
+@{
+    var d=Model.Document; var actor=Model.Actor; ViewData["Title"]=d.DocNo;
+    var pending=d.Handoffs.SingleOrDefault(h=>h.Result==null);
+    var canHold=actor.Role!=Roles.Admin && d.HolderEmpNo==actor.EmpNo && d.Status==DocStates.Held;
+    var canReceive=actor.Role!=Roles.Admin && pending?.ToEmpNo==actor.EmpNo;
+    var canRecall=actor.Role!=Roles.Admin && pending?.FromEmpNo==actor.EmpNo;
+    var events=d.Events.OrderBy(e=>e.At).ThenBy(e=>e.Id).ToList();
+}
+<div class="page-heading"><div><a class="back-link" asp-controller="Home" asp-action="Index">回公文工作台</a><div class="doc-heading"><h1>@d.DocNo</h1><span class="status @d.Status.ToLowerInvariant()">@DocStates.Label(d.Status)</span></div><p class="detail-subject">@d.Subject</p></div>
+@if(actor.Role is Roles.Reception or Roles.Admin) {
+<div class="heading-actions"><form asp-action="Act" method="post"><input name="DocNo" value="@d.DocNo" type="hidden" /><input name="RowVersion" value="@d.RowVersion" type="hidden" /><button class="button" type="submit" name="operation" value="PRINT">列印 / 補印 QR 標籤</button></form></div>
+}
+</div>
+<div class="holder-strip"><div><span>目前持有人</span><strong>@d.Holder.EmpNo @d.Holder.Name</strong><small>@d.Holder.Unit.Name</small></div><div><span>待簽收人</span><strong>@(pending == null ? "—" : $"{pending.ToEmpNo} {pending.ToName}")</strong><small>@(pending?.ToUnit ?? "目前沒有待簽收交接")</small></div><div><span>公文停留時間</span><strong>@Display.Duration((d.ClosedAt ?? DateTime.UtcNow)-d.CreatedAt)</strong><small>@(d.Status==DocStates.Closed ? "建檔至結案" : "自建檔起計算")</small></div></div>
+@if(pending != null) { <div class="notice warning">這份公文已送出，尚待簽收。目前仍由 @d.Holder.EmpNo @d.Holder.Name 負責。</div> }
+<div class="two-column detail-columns"><section class="panel"><h2>公文資料</h2><dl class="definition-list"><dt>原收文號</dt><dd>@(d.RecvNo.Length==0 ? "—" : d.RecvNo)</dd><dt>來文機關</dt><dd>@(d.SourceAgency.Length==0 ? "—" : d.SourceAgency)</dd><dt>建檔時間</dt><dd>@Display.Time(d.CreatedAt)</dd><dt>辦理期限</dt><dd>@(d.DueDate?.ToString("yyyy/MM/dd") ?? "—")</dd>@if(d.ClosedAt is DateTime closed) { <dt>結案時間</dt><dd>@Display.Time(closed)</dd> }</dl></section>
+<section class="panel"><h2>可執行的動作</h2>
+@if(canHold || canReceive || canRecall || actor.Role==Roles.Admin && d.Status!=DocStates.Closed) {
+<form asp-action="Act" method="post" class="form-stack">
+<input type="hidden" name="DocNo" value="@d.DocNo" /><input type="hidden" name="RowVersion" value="@d.RowVersion" />
+@if(canHold || actor.Role==Roles.Admin) {
+<label for="ToEmpNo">@(actor.Role==Roles.Admin ? "更正為以下持有人" : "送給哪位同仁")</label><select name="ToEmpNo" id="ToEmpNo"><option value="">請選擇同仁</option>@foreach(var u in Model.Recipients) { <option value="@u.EmpNo">@u.EmpNo @u.Name · @u.Unit.Name</option> }</select>
+}
+<label for="Note">@(actor.Role==Roles.Admin ? "更正原因（必填）" : "備註（拒收時須填原因）")</label><textarea id="Note" name="Note" maxlength="500" rows="2"></textarea>
+<div class="button-row">
+@if(canHold) { <button class="button primary" name="operation" value="SEND" type="submit">送件</button><button class="button" name="operation" value="CLOSE" type="submit" data-confirm="確定將這份公文結案？結案後不再接受交接。">結案</button> }
+@if(canReceive) { <button class="button primary" name="operation" value="ACCEPT" type="submit">已收到紙本，簽收</button><button class="button danger" name="operation" value="REJECT" type="submit">拒收</button> }
+@if(canRecall) { <button class="button" name="operation" value="RECALL" type="submit">撤回送件</button> }
+@if(actor.Role==Roles.Admin) { <button class="button danger" name="operation" value="ADMIN_FIX" type="submit" data-confirm="確定更正持有人？尚未完成的交接會一併取消，並留下原因。">更正持有人並留紀錄</button> }
+</div></form>
+} else { <p class="muted">@(d.Status==DocStates.Closed ? "公文已結案，保留完整流向與歷史紀錄。" : "目前沒有可執行的動作；僅持有人或指定收件人可處理交接。")</p> }
+</section></div>
+<section class="panel timeline-panel"><div class="section-heading"><div><h2>流向時間軸</h2><p class="muted">每個動作均記錄操作者、時間與當時單位。</p></div><span class="small muted">@events.Count 筆紀錄</span></div>
+<ol class="timeline">@foreach(var e in events) {
+    var next=events.FirstOrDefault(n=>n.Id>e.Id && n.Action is "SEND" or "CLOSE" or "ADMIN_FIX");
+    var handling=e.Action is "CREATE" or "ACCEPT" or "REJECT" or "RECALL" or "ADMIN_FIX";
+    <li><div class="timeline-marker"></div><div class="timeline-content"><div class="event-title"><strong>@Actions.Label(e.Action)</strong><time>@Display.Time(e.At)</time></div><div>@e.ByEmpNo @e.ByName <span class="muted">· @e.ByUnit</span></div>@if(e.Note.Length>0) { <p>@e.Note</p> }@if(handling) { <small class="duration-tag">@(next==null && d.Status!=DocStates.Closed ? "本段辦理中" : "本段辦理時間")：@Display.Duration((next?.At ?? d.ClosedAt ?? DateTime.UtcNow)-e.At)</small> }</div></li>
+}</ol></section>
+<section class="panel"><h2>交接紀錄</h2>@if(d.Handoffs.Count==0) { <p class="muted">尚未送件。</p> } else { <div class="table-scroll"><table><thead><tr><th>送件人</th><th>收件人</th><th>送件時間</th><th>處理結果</th><th>在途時間</th></tr></thead><tbody>@foreach(var h in d.Handoffs.OrderBy(h=>h.SentAt)) { <tr><td>@h.FromEmpNo @h.FromName<small class="cell-sub">@h.FromUnit</small></td><td>@h.ToEmpNo @h.ToName<small class="cell-sub">@h.ToUnit</small></td><td>@Display.Time(h.SentAt)</td><td>@(h.Result switch { "ACCEPTED"=>"已簽收", "REJECTED"=>"已拒收", "RECALLED"=>"已撤回", _=>"待簽收" })<small class="cell-sub">@(h.ResolvedAt is DateTime resolved ? Display.Time(resolved) : "")</small>@if(h.Note.Length>0) { <small class="cell-sub">@h.Note</small> }</td><td>@Display.Duration((h.ResolvedAt ?? DateTime.UtcNow)-h.SentAt)@(h.ResolvedAt==null ? "（持續中）" : "")</td></tr> }</tbody></table></div> }</section>

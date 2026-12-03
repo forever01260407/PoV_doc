@@ -1,0 +1,14 @@
+.tools/
+.packages/
+.cli/
+tmp/
+**/bin/
+**/obj/
+**/App_Data/
+**/TestResults/
+.vs/
+*.user
+*.log
+*.db
+*.db-shm
+*.db-wal

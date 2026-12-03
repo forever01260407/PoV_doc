@@ -1,0 +1,5 @@
+@model Document
+@using System.Globalization
+@{ ViewData["Title"]="列印標籤"; var text=new StringInfo(Model.Subject); var subject=text.LengthInTextElements>20 ? text.SubstringByTextElements(0,20) : Model.Subject; }
+<div class="page-heading no-print"><div><span class="eyebrow">QR 標籤</span><h1>列印公文標籤</h1><p>標籤尺寸 90 × 50 mm。列印時請使用 100% 比例，並關閉頁首與頁尾。</p></div><div class="heading-actions"><button class="button primary" type="button" data-print>列印標籤</button><a class="button" asp-action="Details" asp-route-id="@Model.DocNo">回公文頁</a></div></div>
+<section class="label-preview"><div class="paper-label"><img src="@Url.Action("Qr",new { id=Model.DocNo })" width="150" height="150" alt="公文 @Model.DocNo 的 QR Code" /><div><strong>@Model.DocNo</strong><p>@subject</p><small>建檔 @Display.Taipei(Model.CreatedAt).ToString("yyyy/MM/dd")</small></div></div></section><p class="no-print muted">QR 內僅包含公文編號。請貼於紙本公文封面右上角。</p>

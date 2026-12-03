@@ -1,0 +1,115 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using PaperTrail.Data;
+using Xunit;
+
+namespace PaperTrail.Tests;
+
+public class HttpTests
+{
+    [Fact] public async Task RealForms_LoginForcePassword_HandoffAndPermissions()
+    {
+        using var factory=new TestFactory();
+        using var a=factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect=false });
+        using var b=factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect=false });
+        using var c=factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect=false });
+        using (var scope=factory.Services.CreateScope()) TestPeople.Seed(scope.ServiceProvider.GetRequiredService<TrackingDb>());
+        var anonymous=await a.GetAsync("/"); Assert.Equal(HttpStatusCode.Redirect,anonymous.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await a.PostAsync("/Account/Login",Form(new(){["EmpNo"]="101",["Password"]=TestPeople.Password}))).StatusCode);
+        await LoginAndChange(a,"101"); await LoginAndChange(b,"201"); await LoginAndChange(c,"202");
+        await AssertForbidden(b,"/Documents/Create");
+        await AssertForbidden(a,"/Admin");
+        var createHtml=await a.GetStringAsync("/Documents/Create");
+        var created=await a.PostAsync("/Documents/Create",Form(new(){["__RequestVerificationToken"]=Token(createHtml),["Subject"]="HTTP 展示測試",["RecvNo"]="TEST-001"}));
+        Assert.Equal(HttpStatusCode.Redirect,created.StatusCode);
+        var detailUrl=created.Headers.Location!.ToString();
+        var docNo=Regex.Match(detailUrl,@"DOC-\d{4}-\d+").Value;
+        Assert.NotEmpty(docNo);
+        Assert.Equal(HttpStatusCode.NotFound,(await c.GetAsync(detailUrl)).StatusCode);
+        var detail=await a.GetStringAsync(detailUrl);
+        Assert.Contains("HTTP 展示測試",WebUtility.HtmlDecode(detail));
+        var qr=await a.GetAsync("/Documents/Qr/"+docNo); Assert.Equal("image/png",qr.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(new byte[]{137,80,78,71,13,10,26,10},(await qr.Content.ReadAsByteArrayAsync()).Take(8));
+        var sent=await a.PostAsync("/Documents/Act",Form(new(){["__RequestVerificationToken"]=Token(detail),["DocNo"]=docNo,["RowVersion"]=Value(detail,"RowVersion"),["ToEmpNo"]="201",["operation"]="SEND"}));
+        Assert.Equal(HttpStatusCode.Redirect,sent.StatusCode);
+        var incoming=await b.GetStringAsync(detailUrl);
+        Assert.Contains("待簽收",WebUtility.HtmlDecode(incoming));
+        var accepted=await b.PostAsync("/Documents/Act",Form(new(){["__RequestVerificationToken"]=Token(incoming),["DocNo"]=docNo,["RowVersion"]=Value(incoming,"RowVersion"),["operation"]="ACCEPT"}));
+        Assert.Equal(HttpStatusCode.Redirect,accepted.StatusCode);
+        using(var scope=factory.Services.CreateScope()) { var d=await scope.ServiceProvider.GetRequiredService<TrackingDb>().Documents.FindAsync(docNo); Assert.Equal("201",d!.HolderEmpNo); }
+        await AssertForbidden(b,"/Documents/Qr/"+docNo);
+        var bDetail=await b.GetStringAsync(detailUrl);
+        await b.PostAsync("/Documents/Act",Form(new(){["__RequestVerificationToken"]=Token(bDetail),["DocNo"]=docNo,["RowVersion"]=Value(bDetail,"RowVersion"),["operation"]="CLOSE"}));
+        Assert.Contains("已結案",WebUtility.HtmlDecode(await b.GetStringAsync(detailUrl)));
+        Assert.Equal(HttpStatusCode.NotFound,(await a.GetAsync("/App_Data/demo-login.txt")).StatusCode);
+        var home=await a.GetAsync("/"); Assert.Contains("no-store",home.Headers.CacheControl!.ToString());
+    }
+
+    [Fact] public async Task LockoutTriggersAfterFiveFailures_AndBlocksCorrectPassword()
+    {
+        using var factory=new TestFactory(); using var client=factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect=false });
+        using(var scope=factory.Services.CreateScope()) TestPeople.Seed(scope.ServiceProvider.GetRequiredService<TrackingDb>());
+        for(var i=0;i<5;i++) {
+            var html=await client.GetStringAsync("/Account/Login");
+            await client.PostAsync("/Account/Login",Form(new(){["__RequestVerificationToken"]=Token(html),["EmpNo"]="101",["Password"]="wrong"}));
+        }
+        var loginHtml=await client.GetStringAsync("/Account/Login");
+        var locked=await client.PostAsync("/Account/Login",Form(new(){["__RequestVerificationToken"]=Token(loginHtml),["EmpNo"]="101",["Password"]=TestPeople.Password}));
+        Assert.Equal(HttpStatusCode.OK,locked.StatusCode);
+        using var check=factory.Services.CreateScope(); var u=await check.ServiceProvider.GetRequiredService<TrackingDb>().Users.FindAsync("101");
+        Assert.True(u!.LockedUntil>DateTime.UtcNow); Assert.Equal(0,u.FailedCount);
+    }
+
+    [Fact] public async Task DisabledUserLosesExistingSession()
+    {
+        using var factory=new TestFactory(); using var client=factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect=false });
+        using(var scope=factory.Services.CreateScope()) TestPeople.Seed(scope.ServiceProvider.GetRequiredService<TrackingDb>());
+        await LoginAndChange(client,"201");
+        using(var scope=factory.Services.CreateScope()) { var db=scope.ServiceProvider.GetRequiredService<TrackingDb>(); (await db.Users.FindAsync("201"))!.IsActive=false; await db.SaveChangesAsync(); }
+        Assert.Equal(HttpStatusCode.Redirect,(await client.GetAsync("/")).StatusCode);
+    }
+
+    private static async Task LoginAndChange(HttpClient client,string emp)
+    {
+        var html=await client.GetStringAsync("/Account/Login");
+        var login=await client.PostAsync("/Account/Login",Form(new(){["__RequestVerificationToken"]=Token(html),["EmpNo"]=emp,["Password"]=TestPeople.Password}));
+        Assert.Equal("/Account/ChangePassword",login.Headers.Location!.ToString());
+        Assert.Equal("/Account/ChangePassword",(await client.GetAsync("/")).Headers.Location!.ToString());
+        var change=await client.GetStringAsync("/Account/ChangePassword");
+        var result=await client.PostAsync("/Account/ChangePassword",Form(new(){["__RequestVerificationToken"]=Token(change),["CurrentPassword"]=TestPeople.Password,["NewPassword"]="NewTestPassword!123",["ConfirmPassword"]="NewTestPassword!123"}));
+        Assert.Equal(HttpStatusCode.Redirect,result.StatusCode); Assert.Equal(HttpStatusCode.OK,(await client.GetAsync("/")).StatusCode);
+    }
+    private static FormUrlEncodedContent Form(Dictionary<string,string> values)=>new(values);
+    private static async Task AssertForbidden(HttpClient client,string url) {
+        var response=await client.GetAsync(url); Assert.Equal(HttpStatusCode.Redirect,response.StatusCode);
+        Assert.Contains("/Account/Denied",response.Headers.Location!.ToString());
+        Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync(response.Headers.Location)).StatusCode);
+    }
+    private static string Token(string html)=>Value(html,"__RequestVerificationToken");
+    private static string Value(string html,string name) {
+        var tag=Regex.Matches(html,"<input[^>]+>").Cast<Match>().First(m=>m.Value.Contains($"name=\"{name}\""));
+        return WebUtility.HtmlDecode(Regex.Match(tag.Value,"value=\"([^\"]*)\"").Groups[1].Value);
+    }
+}
+
+public class TestFactory : WebApplicationFactory<Program>
+{
+    private readonly string path=Path.Combine(Path.GetTempPath(),"papertrail-http-"+Guid.NewGuid()+".db");
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Development");
+        builder.ConfigureAppConfiguration((_,config)=>config.AddInMemoryCollection(new Dictionary<string,string?> { ["Demo:Enabled"]="false" }));
+        builder.ConfigureServices(services=> {
+            services.RemoveAll<DbContextOptions<TrackingDb>>(); services.RemoveAll<IDbContextOptionsConfiguration<TrackingDb>>();
+            services.AddDbContext<TrackingDb>(o=>o.UseSqlite($"Data Source={path};Pooling=False"));
+        });
+    }
+    protected override void Dispose(bool disposing) { base.Dispose(disposing); if(disposing && File.Exists(path)) File.Delete(path); }
+}

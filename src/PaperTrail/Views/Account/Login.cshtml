@@ -1,0 +1,11 @@
+@model LoginInput
+@{ ViewData["Title"]="登入"; }
+<div class="login-layout"><section class="login-intro"><span class="eyebrow">讓每一次交接都有紀錄</span><h1>公文到哪裡，<br />一查就知道。</h1><p>從建檔、送件到簽收與結案，<br />掌握紙本公文的每一段流向。</p><div class="flow-chips"><span>建檔</span><span>送件</span><span>簽收</span><span>結案</span></div></section>
+<section class="panel login-panel"><span class="eyebrow">工作帳號</span><h2>登入追蹤系統</h2><p class="muted">請使用管理員提供的三碼員工編號。</p>
+<form asp-action="Login" method="post" class="form-stack">
+    <div asp-validation-summary="All" class="validation" role="alert"></div>
+    <input asp-for="ReturnUrl" type="hidden" />
+    <label for="EmpNo">員工編號</label><input asp-for="EmpNo" inputmode="numeric" maxlength="3" pattern="[0-9]{3}" autocomplete="username" placeholder="例如 101" required autofocus />
+    <label for="Password">密碼</label><input asp-for="Password" type="password" autocomplete="current-password" required />
+    <button class="button primary full" type="submit">登入</button>
+</form><p class="small muted">首次登入須修改密碼。帳號由管理員建立，不開放自行註冊。</p></section></div>

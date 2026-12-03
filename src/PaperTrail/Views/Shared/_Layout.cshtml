@@ -1,0 +1,41 @@
+@{ var actor = Context.Items["Actor"] as AppUser; var controller = ViewContext.RouteData.Values["controller"]?.ToString(); }
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#153c40" />
+    <title>@ViewData["Title"] · 紙本公文追蹤</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <script src="~/js/site.js" asp-append-version="true" defer></script>
+</head>
+<body>
+<header class="topbar">
+    <a class="brand" asp-controller="Home" asp-action="Index"><span class="brand-mark" aria-hidden="true">文</span><span>紙本公文追蹤<small>PAPER TRAIL</small></span></a>
+    <span class="demo-tag">PoV · 假資料展示</span>
+    @if(actor != null) {
+        <div class="identity"><strong>@actor.EmpNo @actor.Name</strong><span>@actor.Unit.Name · @Roles.Label(actor.Role)</span></div>
+        <form asp-controller="Account" asp-action="Logout" method="post"><button class="quiet" type="submit">登出</button></form>
+    }
+</header>
+<div class="app-shell @(actor == null ? "anonymous" : "")">
+@if(actor != null) {
+    <aside class="sidebar"><div class="nav-caption">工作空間</div><nav aria-label="主要導覽">
+        <a class="@(controller == "Home" && ViewContext.RouteData.Values["action"]?.ToString() == "Index" ? "active" : "")" asp-controller="Home" asp-action="Index">公文工作台</a>
+        <a asp-controller="Home" asp-action="Scan">掃碼查詢</a>
+        @if(actor.Role == Roles.Reception) { <a asp-controller="Documents" asp-action="Create">建立公文</a> }
+        @if(actor.Role == Roles.Admin) { <a asp-controller="Admin" asp-action="Index">帳號與單位</a> }
+        <a asp-controller="Account" asp-action="ChangePassword">修改密碼</a>
+    </nav><div class="sidebar-note"><strong>交接，以簽收為準</strong><p>送出後至對方簽收前，公文仍由送件人負責。</p></div></aside>
+}
+<main id="main-content">
+    @if(TempData["Success"] is string success) { <div class="notice success" role="status">@success</div> }
+    @if(TempData["Error"] is string error) { <div class="notice error" role="alert">@error</div> }
+    @if(TempData["GeneratedPassword"] is string password) { <div class="notice secret" role="status">@password</div> }
+    @RenderBody()
+    <footer>紙本公文追蹤 · PoV <span>所有時間均為臺北時間（UTC+8）</span></footer>
+</main>
+</div>
+@await RenderSectionAsync("Scripts", required:false)
+</body>
+</html>

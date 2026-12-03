@@ -1,0 +1,27 @@
+@model DashboardModel
+@{ ViewData["Title"]="公文工作台"; var canOverview=Model.Actor.Role != Roles.Staff; }
+<div class="page-heading"><div><span class="eyebrow">工作空間 / 公文追蹤</span><h1>公文工作台</h1><p>查看待處理公文，讓每次交接清楚有據。</p></div><div class="heading-actions"><a class="button" asp-action="Scan">掃碼查詢</a>@if(Model.Actor.Role==Roles.Reception) { <a class="button primary" asp-controller="Documents" asp-action="Create">＋ 建立公文</a> }</div></div>
+@if(Model.Actor.Role != Roles.Admin) {
+<div class="metrics"><a asp-action="Index" asp-route-tab="mine" class="metric"><span>我持有的公文</span><strong>@Model.HeldCount</strong><small>可送件或結案</small></a><a asp-action="Index" asp-route-tab="inbox" class="metric accent"><span>等我簽收</span><strong>@Model.InboxCount</strong><small>收到紙本後再簽收</small></a><a asp-action="Index" asp-route-tab="outbox" class="metric"><span>已送出，待對方簽收</span><strong>@Model.OutboxCount</strong><small>目前仍由我負責</small></a></div>
+}
+<section class="panel list-panel"><form method="get" asp-action="Index" class="search-row"><label for="q" class="sr-only">搜尋公文</label><input id="q" name="q" value="@Model.Query" placeholder="輸入公文編號、收文號或主旨；支援 USB 掃描槍" maxlength="300" /><button type="submit" class="button primary">查詢</button></form>
+<div class="tabs" role="navigation" aria-label="公文篩選">
+@if(Model.Actor.Role != Roles.Admin) {
+<a class="@(Model.Tab=="mine" ? "selected" : "")" asp-action="Index" asp-route-tab="mine">我持有的</a><a class="@(Model.Tab=="inbox" ? "selected" : "")" asp-action="Index" asp-route-tab="inbox">待我簽收</a><a class="@(Model.Tab=="outbox" ? "selected" : "")" asp-action="Index" asp-route-tab="outbox">已送出的</a>
+}
+<a class="@(Model.Tab=="all" ? "selected" : "")" asp-action="Index" asp-route-tab="all">@(canOverview ? "全部公文" : "我經手的")</a>
+@if(Model.Tab=="search") { <span class="selected">搜尋結果</span> }
+</div>
+@if(Model.Documents.Count==0) {
+<div class="empty"><span class="empty-icon" aria-hidden="true">▤</span><h2>@(Model.Tab=="search" ? "沒有符合的公文" : "目前沒有公文")</h2><p>@(Model.Tab=="search" ? "請確認輸入內容，或確認您具有查閱權限。" : "新的公文或交接紀錄會顯示在這裡。")</p></div>
+} else {
+<div class="table-scroll"><table><thead><tr><th>公文編號 / 主旨</th><th>狀態</th><th>目前持有人</th><th>待簽收人</th><th>建檔日期</th></tr></thead><tbody>
+@foreach(var d in Model.Documents) { var pending=d.Handoffs.SingleOrDefault(h=>h.Result==null);
+<tr><td><a class="doc-link" asp-controller="Documents" asp-action="Details" asp-route-id="@d.DocNo">@d.DocNo</a><div class="subject">@d.Subject</div>@if(d.RecvNo.Length>0) { <small class="muted">收文號 @d.RecvNo</small> }</td><td><span class="status @d.Status.ToLowerInvariant()">@DocStates.Label(d.Status)</span></td><td>@d.Holder.EmpNo @d.Holder.Name<small class="cell-sub">@d.Holder.Unit.Name</small></td><td>@(pending == null ? "—" : $"{pending.ToEmpNo} {pending.ToName}")</td><td class="nowrap">@Display.Taipei(d.CreatedAt).ToString("yyyy/MM/dd")</td></tr>
+}
+</tbody></table></div><div class="list-foot">顯示 @Model.Documents.Count 筆，依建檔時間排序（最多 100 筆）</div>
+}
+</section>
+@if(canOverview) {
+<div class="notice subtle">全系統待簽收：<strong>@Model.PendingTotal 筆</strong>。@if(Model.OldestOpen is Document oldest) { <span>最早建檔且未結案：<a asp-controller="Documents" asp-action="Details" asp-route-id="@oldest.DocNo">@oldest.DocNo</a>，已 @Display.Duration(DateTime.UtcNow-oldest.CreatedAt)。</span> }</div>
+}

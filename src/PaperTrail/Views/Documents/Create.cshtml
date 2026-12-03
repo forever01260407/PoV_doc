@@ -1,0 +1,10 @@
+@model CreateDocumentInput
+@{ ViewData["Title"]="建立公文"; }
+<div class="page-heading"><div><span class="eyebrow">收發作業</span><h1>建立公文</h1><p>建檔後自動產生公文編號與 QR 標籤，持有人為建檔的收發人員。</p></div></div>
+<section class="panel narrow"><form asp-action="Create" method="post" class="form-stack">
+<div asp-validation-summary="All" class="validation" role="alert"></div>
+<label for="RecvNo">原收文號 <span class="optional">選填</span></label><input asp-for="RecvNo" maxlength="80" />
+<label for="Subject">主旨 <span class="required">必填</span></label><textarea asp-for="Subject" rows="3" maxlength="300" placeholder="請輸入展示用的假資料" required></textarea>
+<label for="SourceAgency">來文機關 <span class="optional">選填</span></label><input asp-for="SourceAgency" maxlength="120" />
+<label for="DueDate">辦理期限 <span class="optional">選填</span></label><input asp-for="DueDate" type="date" />
+<div class="button-row"><button type="submit" class="button primary">建立公文</button><a asp-controller="Home" asp-action="Index" class="button">取消</a></div></form></section>
