@@ -1,4 +1,4 @@
-$taskRoot = Split-Path $PSScriptRoot -Parent
+﻿$taskRoot = Split-Path $PSScriptRoot -Parent
 $env:DOTNET_ROOT = Join-Path $taskRoot '.tools/dotnet'
 $env:DOTNET_CLI_HOME = Join-Path $taskRoot '.cli'
 $env:NUGET_PACKAGES = Join-Path $taskRoot '.packages'

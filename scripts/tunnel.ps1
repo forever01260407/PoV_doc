@@ -1,4 +1,4 @@
-param([int]$Port=5080)
+﻿param([int]$Port=5080)
 $ErrorActionPreference='Stop'
 $taskRoot=Split-Path $PSScriptRoot -Parent
 $tunnelBinary=Join-Path $taskRoot '.tools/cloudflared.exe'

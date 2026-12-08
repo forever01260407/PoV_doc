@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 . "$PSScriptRoot/env.ps1"
 $qaDirectory=Join-Path $taskRoot ('tmp/qa-'+[Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $qaDirectory | Out-Null

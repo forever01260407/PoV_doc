@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/env.ps1"
 if (-not (Test-Path "$env:DOTNET_ROOT/dotnet.exe")) {
     New-Item -ItemType Directory -Force -Path "$taskRoot/.tools" | Out-Null
