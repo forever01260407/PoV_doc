@@ -69,6 +69,10 @@ Cloudflare 的暫時網址重開會更換。QR 只包含公文編號，因此標
 
 掃碼套件 html5-qrcode 2.3.8 已存於 `wwwroot/lib`，保留 Apache-2.0 授權，瀏覽器執行時不依賴 CDN。QR 由伺服器 QRCoder 產生。SQLite 原生程式庫另釘選至 3.53.3，避免舊版相依套件的已知弱點。
 
+## 保留 .NET 的常駐部署
+
+執行 `scripts/publish.ps1` 產生 Release 部署 ZIP，輸出至 `output/deploy`。套件包含網站程式與靜態資源，排除本機資料庫、帳密清單與登入金鑰。完整步驟見 `docs/NET部署說明.md`。實際上線仍須提供可執行 .NET 10 且具永久磁碟的主機，以及固定網址和 HTTPS 設定。
+
 ## 重要檔案與部署邊界
 
 - 主要程式：`src/PaperTrail`；測試：`tests/PaperTrail.Tests`。
