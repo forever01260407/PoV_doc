@@ -1,0 +1,14 @@
+{
+  "name": "papertrail-cloudflare-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "deploy": "wrangler deploy",
+    "seed": "node scripts/seed.mjs",
+    "build": "wrangler deploy --dry-run --outdir dist",
+    "test": "npm run build && node --test tests/*.test.mjs"
+  },
+  "dependencies": { "qrcode": "1.5.4" },
+  "devDependencies": { "wrangler": "4.92.0" }
+}

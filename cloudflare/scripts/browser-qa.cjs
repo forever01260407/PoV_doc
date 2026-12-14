@@ -1,0 +1,96 @@
+// Local browser QA against the isolated 5081 instance. Never runs against the demonstration database.
+const { chromium } = require('playwright');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+
+(async () => {
+    const root = path.resolve(__dirname, '../..');
+    const baseURL = process.env.PAPERTRAIL_BASE_URL || 'http://127.0.0.1:8787';
+    const qaDir = process.env.PAPERTRAIL_QA_DIR || path.join(root, 'tmp/cloudflare-qa');
+    const output = path.join(qaDir, 'browser-qa');
+    await fs.mkdir(output, { recursive: true });
+    const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+    const errors = [];
+    try {
+        const a = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+        const b = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        const admin = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+        for (const context of [a,b,admin]) context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
+        const pageA = await a.newPage();
+        await pageA.goto(baseURL);
+        await pageA.screenshot({ path: path.join(output,'login-desktop.png'), fullPage: true });
+        async function login(page, employee) {
+            await page.goto(baseURL + '/Account/Login');
+            await page.getByLabel('員工編號', { exact: true }).fill(employee);
+            await page.getByLabel('密碼', { exact: true }).fill(employee);
+            await page.getByRole('button', { name:'登入', exact: true }).click();
+            await page.waitForURL(url => url.pathname === '/' || url.pathname === '/Home/Index');
+        }
+        await login(pageA, '101');
+        await pageA.getByRole('link', { name:'＋ 建立公文' }).click();
+        await pageA.getByLabel('主旨').fill('展示用｜主計處紙本公文交接測試：年度預算資料確認');
+        await pageA.getByLabel('原收文號').fill('FAKE-2026-001');
+        await pageA.getByLabel('來文機關').fill('假資料機關');
+        await pageA.getByRole('button', { name:'建立公文', exact:true }).click();
+        await pageA.waitForURL('**/Documents/Details/**');
+        const detailURL = pageA.url();
+        const docNo = await pageA.locator('.doc-heading h1').innerText();
+        await pageA.getByRole('button', { name:'列印 / 補印 QR 標籤' }).click();
+        await pageA.waitForURL('**/Documents/Label/**');
+        await pageA.locator('.paper-label img').waitFor({ state:'visible' });
+        await pageA.screenshot({ path:path.join(output,'label-desktop.png'), fullPage:true });
+        await pageA.emulateMedia({ media:'print' });
+        const printDimensions = await pageA.locator('.paper-label').evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height}));
+        assert.ok(Math.abs(printDimensions.width - 340.16) < 2);
+        assert.ok(Math.abs(printDimensions.height - 188.98) < 2);
+        await pageA.pdf({ path:path.join(output,'label-print.pdf'), preferCSSPageSize:true, printBackground:true });
+        await pageA.emulateMedia({ media:'screen' });
+        const scanPage=await a.newPage();
+        await scanPage.goto(baseURL+'/Home/Scan');
+        const decoded=await scanPage.evaluate(async docNo=>{
+            const blob=await (await fetch('/Documents/Qr/'+encodeURIComponent(docNo))).blob();
+            document.querySelector('.scanner-placeholder')?.remove();
+            const decoder=new Html5Qrcode('qr-reader');
+            return await decoder.scanFile(new File([blob],'document-qr.svg',{type:blob.type}),true);
+        },docNo);
+        assert.equal(decoded,docNo,'Printed QR must contain only the document number');
+        await scanPage.close();
+        await pageA.goto(detailURL);
+        await pageA.getByLabel('送給哪位同仁').selectOption('201');
+        await pageA.getByLabel('備註（拒收時須填原因）').fill('請協助確認預算資料');
+        await pageA.getByRole('button',{ name:'送件', exact:true }).click();
+        await pageA.getByRole('status').filter({hasText:'送件完成'}).waitFor();
+        assert.match(await pageA.locator('.holder-strip').innerText(),/101 A/);
+        await pageA.goto(baseURL + '/Home/Index?tab=outbox');
+        await pageA.screenshot({path:path.join(output,'dashboard-desktop.png'),fullPage:true});
+        const pageB = await b.newPage();
+        await login(pageB,'201');
+        await pageB.getByRole('link',{name:'待我簽收',exact:true}).click();
+        await pageB.getByRole('link',{name:docNo,exact:true}).click();
+        await pageB.screenshot({path:path.join(output,'receive-mobile.png'),fullPage:true});
+        const mobileWidth = await pageB.evaluate(()=>({scroll:document.documentElement.scrollWidth,viewport:window.innerWidth}));
+        assert.ok(mobileWidth.scroll <= 392, 'Mobile viewport has horizontal overflow');
+        await pageB.getByRole('button',{name:'已收到紙本，簽收',exact:true}).click();
+        await pageB.getByRole('status').filter({hasText:'簽收完成'}).waitFor();
+        assert.match(await pageB.locator('.holder-strip').innerText(),/201 B/);
+        await pageB.screenshot({path:path.join(output,'accepted-mobile.png'),fullPage:true});
+        pageB.once('dialog',dialog=>dialog.accept());
+        await pageB.getByRole('button',{name:'結案',exact:true}).click();
+        await pageB.getByRole('status').filter({hasText:'結案完成'}).waitFor();
+        assert.equal(await pageB.locator('.doc-heading .status').innerText(),'已結案');
+        await pageB.goto(baseURL+'/Home/Scan');
+        await pageB.screenshot({path:path.join(output,'scan-mobile.png'),fullPage:true});
+        await pageB.getByRole('button',{name:'開啟相機',exact:true}).click();
+        await pageB.getByRole('status').filter({hasText:'相機已開啟'}).waitFor();
+        await pageB.getByRole('button',{name:'停止掃描',exact:true}).click();
+        await pageB.getByRole('status').filter({hasText:'已停止掃描'}).waitFor();
+        const pageAdmin = await admin.newPage();
+        await login(pageAdmin,'000');
+        await pageAdmin.getByRole('link',{name:'帳號與單位',exact:true}).click();
+        assert.equal(await pageAdmin.locator('tbody tr').count(),9);
+        await pageAdmin.screenshot({path:path.join(output,'admin-desktop.png'),fullPage:true});
+        assert.deepEqual(errors,[]);
+        console.log(JSON.stringify({result:'passed',document:docNo,checks:['employee-number-password','direct-login-no-password-change','create','label-90x50mm','decoded-qr-contains-id-only','desktop-dashboard','mobile-no-overflow','send-holder-unchanged','mobile-accept','close','simulated-camera-start-stop','9-accounts','no-browser-errors'],screenshots:output}));
+    } finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1;});

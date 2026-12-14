@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "papertrail-demo",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-05-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "assets": { "directory": "./public" },
+  "observability": { "enabled": false },
+  "d1_databases": [{ "binding": "DB", "database_name": "papertrail-demo", "database_id": "3e364956-ce02-488c-8158-5a0677073b29" }]
+}
