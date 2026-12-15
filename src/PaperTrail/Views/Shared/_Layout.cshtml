@@ -23,7 +23,7 @@
     <aside class="sidebar"><div class="nav-caption">工作空間</div><nav aria-label="主要導覽">
         <a class="@(controller == "Home" && ViewContext.RouteData.Values["action"]?.ToString() == "Index" ? "active" : "")" asp-controller="Home" asp-action="Index">公文工作台</a>
         <a asp-controller="Home" asp-action="Scan">掃碼查詢</a>
-        @if(actor.Role == Roles.Reception) { <a asp-controller="Documents" asp-action="Create">建立公文</a> }
+        @if(actor.Role is Roles.Reception or Roles.Staff) { <a asp-controller="Documents" asp-action="Create">建立公文</a> }
         @if(actor.Role == Roles.Admin) { <a asp-controller="Admin" asp-action="Index">帳號與單位</a> }
         <a asp-controller="Account" asp-action="ChangePassword">修改密碼</a>
     </nav><div class="sidebar-note"><strong>交接，以簽收為準</strong><p>送出後至對方簽收前，公文仍由送件人負責。</p></div></aside>

@@ -1,6 +1,6 @@
 @model DashboardModel
 @{ ViewData["Title"]="公文工作台"; var canOverview=Model.Actor.Role != Roles.Staff; }
-<div class="page-heading"><div><span class="eyebrow">工作空間 / 公文追蹤</span><h1>公文工作台</h1><p>查看待處理公文，讓每次交接清楚有據。</p></div><div class="heading-actions"><a class="button" asp-action="Scan">掃碼查詢</a>@if(Model.Actor.Role==Roles.Reception) { <a class="button primary" asp-controller="Documents" asp-action="Create">＋ 建立公文</a> }</div></div>
+<div class="page-heading"><div><span class="eyebrow">工作空間 / 公文追蹤</span><h1>公文工作台</h1><p>各單位同仁都能主動建立與送出公文，並查看交接進度。</p></div><div class="heading-actions"><a class="button" asp-action="Scan">掃碼查詢</a>@if(Model.Actor.Role is Roles.Reception or Roles.Staff) { <a class="button primary" asp-controller="Documents" asp-action="Create">＋ 建立公文</a> }</div></div>
 @if(Model.Actor.Role != Roles.Admin) {
 <div class="metrics"><a asp-action="Index" asp-route-tab="mine" class="metric"><span>我持有的公文</span><strong>@Model.HeldCount</strong><small>可送件或結案</small></a><a asp-action="Index" asp-route-tab="inbox" class="metric accent"><span>等我簽收</span><strong>@Model.InboxCount</strong><small>收到紙本後再簽收</small></a><a asp-action="Index" asp-route-tab="outbox" class="metric"><span>已送出，待對方簽收</span><strong>@Model.OutboxCount</strong><small>目前仍由我負責</small></a></div>
 }

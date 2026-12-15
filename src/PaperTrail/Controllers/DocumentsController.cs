@@ -13,8 +13,8 @@ namespace PaperTrail.Controllers;
 public class DocumentsController(TrackingDb db, DocumentService workflow) : Controller
 {
     private AppUser Actor => (AppUser)HttpContext.Items["Actor"]!;
-    [HttpGet, Authorize(Roles=Roles.Reception)] public IActionResult Create() => View(new CreateDocumentInput());
-    [HttpPost, Authorize(Roles=Roles.Reception)]
+    [HttpGet, Authorize(Roles=Roles.Reception+","+Roles.Staff)] public IActionResult Create() => View(new CreateDocumentInput());
+    [HttpPost, Authorize(Roles=Roles.Reception+","+Roles.Staff)]
     public async Task<IActionResult> Create(CreateDocumentInput input)
     {
         if (!ModelState.IsValid) return View(input);
@@ -40,17 +40,17 @@ public class DocumentsController(TrackingDb db, DocumentService workflow) : Cont
         catch (Exception e) when (e is DbUpdateConcurrencyException or DbUpdateException or SqliteException) { TempData["Error"]="公文狀態已變更或資料忙碌，請重新整理後再試。"; }
         return RedirectToAction(nameof(Details),new { id=input.DocNo });
     }
-    [HttpGet, Authorize(Roles=Roles.Reception+","+Roles.Admin)]
+    [HttpGet]
     public async Task<IActionResult> Label(string id)
     {
-        var d=await db.Documents.AsNoTracking().SingleOrDefaultAsync(x => x.DocNo==id);
+        var d=await workflow.VisibleTo(Actor).AsNoTracking().SingleOrDefaultAsync(x => x.DocNo==id);
         if(d==null) return NotFound();
         return View(d);
     }
-    [HttpGet, Authorize(Roles=Roles.Reception+","+Roles.Admin)]
+    [HttpGet]
     public async Task<IActionResult> Qr(string id)
     {
-        if (!await db.Documents.AnyAsync(d => d.DocNo==id)) return NotFound();
+        if (!await workflow.VisibleTo(Actor).AnyAsync(d => d.DocNo==id)) return NotFound();
         using var data=QRCodeGenerator.GenerateQrCode(id,QRCodeGenerator.ECCLevel.Q);
         using var png=new PngByteQRCode(data);
         return File(png.GetGraphic(8),"image/png");

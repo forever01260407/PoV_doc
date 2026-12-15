@@ -15,7 +15,7 @@ public class DocumentService(TrackingDb db, TimeProvider clock)
 
     public async Task<Document> Create(AppUser actor, CreateDocumentInput input)
     {
-        Require(actor.IsActive && actor.Role == Roles.Reception, "只有收發人員可以建檔。");
+        Require(actor.IsActive && actor.Role is Roles.Reception or Roles.Staff, "只有一般同仁或收發人員可以建立公文。");
         Require(!string.IsNullOrWhiteSpace(input.Subject), "請填寫主旨。");
         using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var now = clock.GetUtcNow().UtcDateTime;
@@ -74,7 +74,7 @@ public class DocumentService(TrackingDb db, TimeProvider clock)
                 break;
             case "PRINT":
             case "REPRINT":
-                Require(actor.Role is Roles.Admin or Roles.Reception, "您沒有補印標籤的權限。");
+                Require(await VisibleTo(actor).AnyAsync(x => x.DocNo == d.DocNo), "您沒有這份公文的列印權限。");
                 if (action=="PRINT" && await db.DocumentEvents.AnyAsync(e=>e.DocNo==d.DocNo && (e.Action=="PRINT" || e.Action=="REPRINT"))) action="REPRINT";
                 note = Actions.Label(action) + Suffix(note);
                 break;

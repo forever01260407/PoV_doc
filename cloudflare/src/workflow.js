@@ -11,7 +11,7 @@ export function visible(user,alias='d'){
 }
 export async function getDocument(db,user,id){const v=visible(user);const d=await first(db,`SELECT d.*,u.Name HolderName,t.Name HolderUnit FROM Documents d JOIN Users u ON u.EmpNo=d.HolderEmpNo JOIN Units t ON t.UnitCode=u.UnitCode WHERE d.DocNo=? AND ${v.sql}`,id,...v.args);requireThat(d,'找不到公文，或您沒有查閱權限。',404);return d;}
 export async function createDocument(db,user,form){
- requireThat(user.Role==='Reception','只有收發人員可以建檔。',403);
+ requireThat(['Reception','Staff'].includes(user.Role),'只有一般同仁或收發人員可以建立公文。',403);
  const input={subject:field(form,'Subject',300,true),recv:field(form,'RecvNo',80),agency:field(form,'SourceAgency',120),due:field(form,'DueDate',10),request:field(form,'RequestId',40,true)};
  requireThat(!input.due||/^\d{4}-\d{2}-\d{2}$/.test(input.due),'日期格式不正確。');
  const existing=await first(db,'SELECT DocNo FROM Documents WHERE RequestId=?',input.request);if(existing)return existing.DocNo;
@@ -46,7 +46,7 @@ export async function applyAction(db,user,form){
  }else if(action==='CLOSE'){
   requireThat(isHolder&&status==='HELD'&&!pending,'只有持有人可以結案，待簽收時不能結案。',403);status='CLOSED';closed=now;
  }else if(action==='PRINT'||action==='REPRINT'){
-  requireThat(['Admin','Reception'].includes(user.Role),'您沒有列印權限。',403);
+  // getDocument above already restricts staff to documents they can view.
   const printed=await first(db,"SELECT Id FROM DocumentEvents WHERE DocNo=? AND Action IN ('PRINT','REPRINT') LIMIT 1",id);
   action=printed?'REPRINT':'PRINT';note=actionNames[action];
  }else if(action==='ADMIN_FIX'){

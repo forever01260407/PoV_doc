@@ -1,7 +1,7 @@
 @model CreateDocumentInput
-@{ ViewData["Title"]="建立公文"; }
-<div class="page-heading"><div><span class="eyebrow">收發作業</span><h1>建立公文</h1><p>建檔後自動產生公文編號與 QR 標籤，持有人為建檔的收發人員。</p></div></div>
-<section class="panel narrow"><form asp-action="Create" method="post" class="form-stack">
+@{ ViewData["Title"]="建立公文"; var actor=(AppUser)Context.Items["Actor"]!; }
+<div class="page-heading"><div><span class="eyebrow">主動發起送件</span><h1>建立公文</h1><p>各單位同仁都可以建立公文。建檔後由你持有，再選擇收件人並送出。</p></div></div>
+<section class="panel narrow"><dl class="definition-list"><dt>發起人</dt><dd>@actor.EmpNo @actor.Name</dd><dt>發起單位</dt><dd>@actor.Unit.Name</dd></dl><p class="small muted">由登入帳號自動帶入，系統保留當時的單位紀錄。</p><form asp-action="Create" method="post" class="form-stack">
 <div asp-validation-summary="All" class="validation" role="alert"></div>
 <label for="RecvNo">原收文號 <span class="optional">選填</span></label><input asp-for="RecvNo" maxlength="80" />
 <label for="Subject">主旨 <span class="required">必填</span></label><textarea asp-for="Subject" rows="3" maxlength="300" placeholder="請輸入展示用的假資料" required></textarea>

@@ -108,14 +108,13 @@ async function route(req,env){
   throw new HttpError(404,'找不到頁面。');
  }
  if(path==='/'||path==='/Home/Index')return dashboard(req,db,user,url);
- if(path==='/Documents/Create'){requireThat(user.Role==='Reception','只有收發人員可以建檔。',403);return html('建立公文',view.create(user),user);}
+ if(path==='/Documents/Create'){requireThat(['Reception','Staff'].includes(user.Role),'只有一般同仁或收發人員可以建立公文。',403);return html('建立公文',view.create(user),user);}
  if(path==='/Home/Scan')return html('掃碼查詢',view.scan(),user,200,view.scanScripts);
  if(path==='/Account/ChangePassword')return html('修改密碼',view.password(user),user);
  const match=path.match(/^\/Documents\/(Details|Label|Qr)\/(DOC-\d{4}-\d{4,9})$/);
  if(match){
   const [,type,id]=match,d=await getDocument(db,user,id);
   if(type==='Qr'||type==='Label'){
-   requireThat(['Admin','Reception'].includes(user.Role),'您沒有列印權限。',403);
    if(type==='Qr')return new Response(await QRCode.toString(id,{type:'svg',errorCorrectionLevel:'Q',margin:4,width:256}),{headers:{'Content-Type':'image/svg+xml; charset=utf-8'}});
    return html('列印標籤',view.label(d),user);
   }

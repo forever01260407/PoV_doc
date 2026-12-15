@@ -24,7 +24,7 @@ public class HttpTests
         var anonymous=await a.GetAsync("/"); Assert.Equal(HttpStatusCode.Redirect,anonymous.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,(await a.PostAsync("/Account/Login",Form(new(){["EmpNo"]="101",["Password"]=TestPeople.Password}))).StatusCode);
         await Login(a,"101"); await Login(b,"201"); await Login(c,"202");
-        await AssertForbidden(b,"/Documents/Create");
+        Assert.Equal(HttpStatusCode.OK,(await b.GetAsync("/Documents/Create")).StatusCode);
         await AssertForbidden(a,"/Admin");
         var createHtml=await a.GetStringAsync("/Documents/Create");
         var created=await a.PostAsync("/Documents/Create",Form(new(){["__RequestVerificationToken"]=Token(createHtml),["Subject"]="HTTP 展示測試",["RecvNo"]="TEST-001"}));
@@ -44,12 +44,37 @@ public class HttpTests
         var accepted=await b.PostAsync("/Documents/Act",Form(new(){["__RequestVerificationToken"]=Token(incoming),["DocNo"]=docNo,["RowVersion"]=Value(incoming,"RowVersion"),["operation"]="ACCEPT"}));
         Assert.Equal(HttpStatusCode.Redirect,accepted.StatusCode);
         using(var scope=factory.Services.CreateScope()) { var d=await scope.ServiceProvider.GetRequiredService<TrackingDb>().Documents.FindAsync(docNo); Assert.Equal("201",d!.HolderEmpNo); }
-        await AssertForbidden(b,"/Documents/Qr/"+docNo);
+        Assert.Equal(HttpStatusCode.OK,(await b.GetAsync("/Documents/Qr/"+docNo)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,(await c.GetAsync("/Documents/Qr/"+docNo)).StatusCode);
         var bDetail=await b.GetStringAsync(detailUrl);
         await b.PostAsync("/Documents/Act",Form(new(){["__RequestVerificationToken"]=Token(bDetail),["DocNo"]=docNo,["RowVersion"]=Value(bDetail,"RowVersion"),["operation"]="CLOSE"}));
         Assert.Contains("已結案",WebUtility.HtmlDecode(await b.GetStringAsync(detailUrl)));
         Assert.Equal(HttpStatusCode.NotFound,(await a.GetAsync("/App_Data/demo-login.txt")).StatusCode);
         var home=await a.GetAsync("/"); Assert.Contains("no-store",home.Headers.CacheControl!.ToString());
+    }
+
+    [Fact] public async Task StaffCanInitiatePrintAndSendToReception()
+    {
+        using var factory=new TestFactory();
+        using var staff=factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect=false });
+        using(var scope=factory.Services.CreateScope()) TestPeople.Seed(scope.ServiceProvider.GetRequiredService<TrackingDb>());
+        await Login(staff,"201");
+        var form=await staff.GetStringAsync("/Documents/Create");
+        Assert.Contains("第一承辦組",WebUtility.HtmlDecode(form));
+        var created=await staff.PostAsync("/Documents/Create",Form(new(){["__RequestVerificationToken"]=Token(form),["Subject"]="承辦組主動發起送件",["RecvNo"]="STAFF-001"}));
+        Assert.Equal(HttpStatusCode.Redirect,created.StatusCode);
+        var detailUrl=created.Headers.Location!.ToString();
+        var id=Regex.Match(detailUrl,@"DOC-\d{4}-\d+").Value;
+        Assert.Equal(HttpStatusCode.OK,(await staff.GetAsync("/Documents/Label/"+id)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,(await staff.GetAsync("/Documents/Qr/"+id)).StatusCode);
+        var detail=await staff.GetStringAsync(detailUrl);
+        await staff.PostAsync("/Documents/Act",Form(new(){["__RequestVerificationToken"]=Token(detail),["DocNo"]=id,["RowVersion"]=Value(detail,"RowVersion"),["ToEmpNo"]="101",["operation"]="SEND"}));
+        using var check=factory.Services.CreateScope();
+        var db=check.ServiceProvider.GetRequiredService<TrackingDb>();
+        var d=await db.Documents.FindAsync(id);
+        Assert.Equal("201",d!.HolderEmpNo); Assert.Equal("PENDING",d.Status);
+        var creator=await db.DocumentEvents.SingleAsync(e=>e.DocNo==id && e.Action=="CREATE");
+        Assert.Equal("201",creator.ByEmpNo); Assert.Equal("第一承辦組",creator.ByUnit);
     }
 
     [Fact] public async Task LockoutTriggersAfterFiveFailures_AndBlocksCorrectPassword()

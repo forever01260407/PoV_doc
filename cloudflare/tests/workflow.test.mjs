@@ -16,6 +16,25 @@ const user=emp=>first(db,'SELECT u.*,t.Name UnitName FROM Users u JOIN Units t O
 async function create(){return createDocument(db,await user('101'),new URLSearchParams({Subject:'自動測試假公文',RequestId:crypto.randomUUID()}));}
 async function act(id,emp,operation,extra={}){const d=await first(db,'SELECT * FROM Documents WHERE DocNo=?',id);return applyAction(db,await user(emp),new URLSearchParams({DocNo:id,RowVersion:d.RowVersion,operation,...extra}));}
 test('nine fake accounts and seven units seeded',async()=>{assert.equal((await all(db,'SELECT EmpNo FROM Users')).length,9);assert.equal((await all(db,'SELECT UnitCode FROM Units')).length,7);});
+test('each non-admin account can create, print and send from its own office',async()=>{
+ for(const emp of ['101','201','202','301','401','402','601','701']){
+  const actor=await user(emp),to=emp==='101'?'201':'101';
+  const id=await createDocument(db,actor,new URLSearchParams({Subject:'各辦公室主動送件測試',RequestId:crypto.randomUUID()}));
+  let d=await getDocument(db,actor,id);assert.equal(d.HolderEmpNo,emp);
+  await act(id,emp,'PRINT');await act(id,emp,'SEND',{ToEmpNo:to});
+  d=await getDocument(db,actor,id);assert.equal(d.HolderEmpNo,emp);assert.equal(d.Status,'PENDING');
+  await act(id,to,'ACCEPT');await act(id,to,'CLOSE');
+  const evt=await first(db,"SELECT * FROM DocumentEvents WHERE DocNo=? AND Action='CREATE'",id);
+  assert.equal(evt.ByEmpNo,emp);assert.equal(evt.ByUnit,actor.UnitName);
+ }
+});
+test('admin cannot initiate and unrelated staff cannot print another document',async()=>{
+ await assert.rejects(()=>createDocument(db,{Role:'Admin'},new URLSearchParams()),/一般同仁/);
+ const a=await user('201'),b=await user('202');
+ const id=await createDocument(db,a,new URLSearchParams({Subject:'非相關人員不能列印',RequestId:crypto.randomUUID()}));
+ const d=await getDocument(db,a,id);
+ await assert.rejects(()=>applyAction(db,b,new URLSearchParams({DocNo:id,RowVersion:d.RowVersion,operation:'PRINT'})),/權限/);
+});
 test('send does not change holder; accept transfers; close preserves history',async()=>{
  const id=await create();await act(id,'101','SEND',{ToEmpNo:'201'});
  let d=await getDocument(db,await user('101'),id);assert.equal(d.HolderEmpNo,'101');assert.equal(d.Status,'PENDING');
@@ -44,6 +63,12 @@ test('HTTP enforces Origin and CSRF; direct three-digit login; role permissions'
  const session=login.headers.get('set-cookie').split(';')[0];
  assert.equal((await mf.dispatchFetch(base+'/',{headers:{Cookie:session}})).status,200);
  assert.equal((await mf.dispatchFetch(base+'/Admin',{headers:{Cookie:session}})).status,403);
- assert.equal((await mf.dispatchFetch(base+'/Documents/Create',{headers:{Cookie:session}})).status,403);
+ const createPage=await mf.dispatchFetch(base+'/Documents/Create',{headers:{Cookie:session}});assert.equal(createPage.status,200);
+ const createHtml=await createPage.text();assert.match(createHtml,/第一承辦組/);
+ const requestId=createHtml.match(/name="RequestId" value="([^"]+)"/)[1],csrfToken=createHtml.match(/name="csrf" value="([^"]+)"/)[1];
+ const created=await mf.dispatchFetch(base+'/Documents/Create',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Origin:base,Cookie:session},body:new URLSearchParams({csrf:csrfToken,RequestId:requestId,Subject:'HTTP 一般同仁主動寄件'}).toString(),redirect:'manual'});
+ assert.equal(created.status,303);
+ const id=created.headers.get('location').split('/').pop();
+ assert.equal((await mf.dispatchFetch(base+'/Documents/Qr/'+id,{headers:{Cookie:session}})).status,200);
  const failed=await mf.dispatchFetch(base+'/Account/Logout',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Origin:base,Cookie:session},body:'csrf=bad'});assert.equal(failed.status,403);
 });
