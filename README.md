@@ -97,6 +97,6 @@ Cloudflare 的暫時網址重開會更換。QR 只包含公文編號，因此標
 
 依 `docs/操作說明.html` 進行雙手機交接及印表機驗收。文件提到的「辦公室例子 8 步」沒有附上逐步內容，因此目前提供 A 至 H 的建議路徑供排練，需與同事的實際情境核對。
 
-本機已使用 Git 管理。遠端 GitHub 私有儲存庫尚未建立；可提供一個空白 private repo 的網址，再將程式碼推送。SDK、套件快取、初始密碼、資料庫、登入金鑰與測試資料不會被提交。
+程式碼與版本紀錄已推送至 [GitHub：forever01260407/PoV_doc](https://github.com/forever01260407/PoV_doc)。SDK、套件快取、初始密碼、資料庫、登入金鑰與測試資料不會被提交。Cloudflare 網站目前以 Wrangler 部署，尚未設定 GitHub 推送後自動部署。
 
 參考：[EF Core SQLite 限制](https://learn.microsoft.com/ef/core/providers/sqlite/limitations)、[並行衝突處理](https://learn.microsoft.com/ef/core/modeling/concurrency)、[Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)。
